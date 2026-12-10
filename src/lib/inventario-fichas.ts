@@ -1,0 +1,214 @@
+import { Timestamp } from 'firebase-admin/firestore';
+import { appagendaDb } from '@/../lib/firebase-admin-appagenda';
+import { COL_UNIDADES, ErrorInventario, resolverGrupoEnTx } from '@/lib/inventario-grupos';
+import {
+  CAMPOS_FICHA_OBLIGATORIOS,
+  MAX_LARGO_CAMPO_FICHA,
+  camposDeTipo,
+  etiquetaCampo,
+  type FichaEquipo,
+} from '@/app/dashboard/modules/agendaLogistica/inventario/types/ficha';
+import type { NovedadEquipo } from '@/app/dashboard/modules/agendaLogistica/inventario/types/novedades';
+import { novedadesDeUnidad } from '@/lib/inventario-novedades';
+import {
+  TIPOS_ACTIVO,
+  UNIDAD_ESTADO_LABELS,
+  type TipoActivo,
+  type UnidadEstado,
+} from '@/app/dashboard/modules/agendaLogistica/inventario/types/unidades';
+
+export const COL_FICHAS = 'inventario_fichas';
+
+export interface EntradaUnidad {
+  tipoActivo: TipoActivo;
+  nombre: string;
+  estado: UnidadEstado;
+  grupo: string | null;
+  rfid: string | null;
+  idExterno: string | null;
+  requiereRevision: boolean;
+  notaRevision: string | null;
+}
+
+function texto(v: unknown, campo: string, max = 200): string | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'string') throw new ErrorInventario(`El campo "${campo}" no es válido.`);
+  const t = v.trim();
+  if (t.length > max) throw new ErrorInventario(`El campo "${campo}" no puede pasar de ${max} caracteres.`);
+  return t || null;
+}
+
+export function leerEntradaUnidad(crudo: unknown): EntradaUnidad {
+  const x = (crudo ?? {}) as Record<string, unknown>;
+  const tipoActivo = x.tipoActivo as TipoActivo;
+  if (!TIPOS_ACTIVO.includes(tipoActivo)) throw new ErrorInventario('El tipo de activo no es válido.');
+  const estado = (x.estado ?? 'activo') as UnidadEstado;
+  if (!(estado in UNIDAD_ESTADO_LABELS)) throw new ErrorInventario('El estado no es válido.');
+  const requiereRevision = !!x.requiereRevision;
+  return {
+    tipoActivo,
+    nombre: (texto(x.nombre, 'Nombre') ?? '').replace(/\s+/g, ' '),
+    estado,
+    grupo: texto(x.grupo, 'Grupo'),
+    rfid: texto(x.rfid, 'RFID', 64),
+    idExterno: texto(x.idExterno, 'ID externo'),
+    requiereRevision,
+    notaRevision: requiereRevision ? texto(x.notaRevision, 'Nota de revisión', 1000) : null,
+  };
+}
+
+export function leerCamposFicha(tipo: TipoActivo, crudo: unknown): Record<string, string> {
+  const x = (crudo ?? {}) as Record<string, unknown>;
+  const campos: Record<string, string> = {};
+  for (const c of camposDeTipo(tipo)) {
+    const v = texto(x[c.key], c.label, MAX_LARGO_CAMPO_FICHA);
+    if (v) campos[c.key] = v;
+  }
+  return campos;
+}
+
+function extraerNumero(nombre: string): number | null {
+  const lead = nombre.match(/^(\d{1,3})\b/);
+  if (lead) return parseInt(lead[1], 10);
+  const trail = nombre.match(/(\d{1,3})$/);
+  if (trail) return parseInt(trail[1], 10);
+  return null;
+}
+
+function validarAlta(entrada: EntradaUnidad, campos: Record<string, string>) {
+  const faltan: string[] = [];
+  if (!entrada.nombre) faltan.push('Nombre');
+  if (!entrada.grupo) faltan.push('Grupo');
+  if (!entrada.rfid) faltan.push('RFID');
+  for (const key of CAMPOS_FICHA_OBLIGATORIOS) if (!campos[key]) faltan.push(etiquetaCampo(key));
+  if (faltan.length) throw new ErrorInventario(`Faltan datos obligatorios: ${faltan.join(', ')}.`);
+}
+
+async function rfidOcupadoEnTx(
+  tx: FirebaseFirestore.Transaction,
+  rfid: string | null,
+  excluirId?: string
+): Promise<void> {
+  if (!rfid) return;
+  const snap = await tx.get(appagendaDb.collection(COL_UNIDADES).where('rfid', '==', rfid));
+  const otra = snap.docs.find((d) => d.id !== excluirId);
+  if (otra) throw new ErrorInventario(`El RFID "${rfid}" ya está asignado a "${otra.get('nombre')}".`, 409);
+}
+
+export async function crearUnidadConFicha(
+  entrada: EntradaUnidad,
+  campos: Record<string, string>,
+  email: string
+): Promise<string> {
+  validarAlta(entrada, campos);
+  const unidadRef = appagendaDb.collection(COL_UNIDADES).doc();
+  await appagendaDb.runTransaction(async (tx) => {
+    await rfidOcupadoEnTx(tx, entrada.rfid);
+    const grupo = await resolverGrupoEnTx(tx, entrada.grupo, email);
+    const ahora = Timestamp.now();
+    grupo.escribir();
+    tx.set(unidadRef, {
+      tipoActivo: entrada.tipoActivo,
+      nombre: entrada.nombre,
+      nombreOriginal: null,
+      numero: extraerNumero(entrada.nombre),
+      estado: entrada.estado,
+      grupo: grupo.nombre,
+      rfid: entrada.rfid,
+      idExterno: entrada.idExterno,
+      requiereRevision: entrada.requiereRevision,
+      notaRevision: entrada.notaRevision,
+      createdAt: ahora,
+      updatedAt: ahora,
+      createdBy: email,
+    });
+    tx.set(appagendaDb.collection(COL_FICHAS).doc(unidadRef.id), {
+      unidadId: unidadRef.id,
+      tipoActivo: entrada.tipoActivo,
+      campos,
+      origen: 'app',
+      jogetId: null,
+      migradoEn: null,
+      updatedAt: ahora,
+      updatedBy: email,
+    });
+  });
+  return unidadRef.id;
+}
+
+export async function actualizarUnidadConFicha(
+  id: string,
+  entrada: EntradaUnidad,
+  campos: Record<string, string>,
+  email: string
+): Promise<void> {
+  if (!entrada.nombre) throw new ErrorInventario('El nombre de la unidad es obligatorio.');
+  const unidadRef = appagendaDb.collection(COL_UNIDADES).doc(id);
+  const fichaRef = appagendaDb.collection(COL_FICHAS).doc(id);
+  await appagendaDb.runTransaction(async (tx) => {
+    const [unidad, ficha] = await Promise.all([tx.get(unidadRef), tx.get(fichaRef)]);
+    if (!unidad.exists) throw new ErrorInventario('La unidad ya no existe.', 404);
+    await rfidOcupadoEnTx(tx, entrada.rfid, id);
+    const grupo = await resolverGrupoEnTx(tx, entrada.grupo, email);
+
+    const propias = new Set(camposDeTipo(entrada.tipoActivo).map((c) => c.key));
+    const anteriores = (ficha.get('campos') ?? {}) as Record<string, string>;
+    const conservados = Object.fromEntries(Object.entries(anteriores).filter(([k]) => !propias.has(k)));
+
+    const ahora = Timestamp.now();
+    grupo.escribir();
+    tx.update(unidadRef, {
+      tipoActivo: entrada.tipoActivo,
+      nombre: entrada.nombre,
+      numero: extraerNumero(entrada.nombre),
+      estado: entrada.estado,
+      grupo: grupo.nombre,
+      rfid: entrada.rfid,
+      idExterno: entrada.idExterno,
+      requiereRevision: entrada.requiereRevision,
+      notaRevision: entrada.notaRevision,
+      updatedAt: ahora,
+    });
+    tx.set(fichaRef, {
+      unidadId: id,
+      tipoActivo: entrada.tipoActivo,
+      campos: { ...conservados, ...campos },
+      origen: 'app',
+      jogetId: ficha.get('jogetId') ?? null,
+      migradoEn: ficha.get('migradoEn') ?? null,
+      updatedAt: ahora,
+      updatedBy: email,
+    });
+  });
+}
+
+function aIso(v: unknown): string | null {
+  const fecha = (v as { toDate?: () => Date } | null)?.toDate?.();
+  return fecha ? fecha.toISOString() : null;
+}
+
+const textoONulo = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
+
+export async function leerFichaYNovedades(
+  id: string
+): Promise<{ ficha: FichaEquipo | null; novedades: NovedadEquipo[] }> {
+  const [ficha, novedades] = await Promise.all([
+    appagendaDb.collection(COL_FICHAS).doc(id).get(),
+    novedadesDeUnidad(id),
+  ]);
+  return {
+    ficha: ficha.exists
+      ? {
+          unidadId: id,
+          tipoActivo: ficha.get('tipoActivo'),
+          campos: (ficha.get('campos') ?? {}) as Record<string, string>,
+          origen: ficha.get('origen') === 'joget' ? 'joget' : 'app',
+          jogetId: textoONulo(ficha.get('jogetId')),
+          migradoEn: aIso(ficha.get('migradoEn')),
+          updatedAt: aIso(ficha.get('updatedAt')),
+          updatedBy: textoONulo(ficha.get('updatedBy')),
+        }
+      : null,
+    novedades,
+  };
+}

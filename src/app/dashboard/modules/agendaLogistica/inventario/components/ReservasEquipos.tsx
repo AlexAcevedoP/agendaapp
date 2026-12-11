@@ -15,6 +15,7 @@ import {
   Plug,
   RefreshCw,
   RotateCcw,
+  ScanLine,
   Search,
   Ticket,
   Truck,
@@ -56,6 +57,7 @@ import type { TipoActivo, UnidadEquipo } from "../types/unidades";
 import { diaKeyHoy, formatearDiaKey, formatearRangoDiaKeys } from "../utils/fechasReserva";
 import { inputClass, labelClass } from "./formStyles";
 import AsignarUnidadesModal from "./AsignarUnidadesModal";
+import LeerEquiposModal from "./LeerEquiposModal";
 import { MuestraColor } from "../../rutas/components/ColorCanasta";
 
 interface ReservasEquiposProps {
@@ -224,6 +226,13 @@ function estadoEnRuta(e: EquipoEnRuta): { texto: string; detalle: string; clases
   };
 }
 
+/** Líneas a las que "Leer equipos" puede asignar: confirmadas, o entregadas con la asignación incompleta. */
+function lineasParaLeer(reservas: ReservaEquipo[]): ReservaEquipo[] {
+  return reservas.filter(
+    (r) => r.estado === "confirmada" || (r.estado === "entregada" && r.unidadIds.length < r.cantidad)
+  );
+}
+
 function textoSalioSinAsignar(r: ReservaEquipo): string {
   const faltan = r.cantidad - r.unidadIds.length;
   return faltan === 1
@@ -373,6 +382,7 @@ export default function ReservasEquipos({
   const [guardando, setGuardando] = useState<string | null>(null);
   const [guardandoGrupo, setGuardandoGrupo] = useState<string | null>(null);
   const [reservaAAsignar, setReservaAAsignar] = useState<ReservaEquipo | null>(null);
+  const [lineasALeer, setLineasALeer] = useState<ReservaEquipo[] | null>(null);
   const [abiertos, setAbiertos] = useEstadoSesion<Record<string, boolean>>("reservasDia:abiertos", {});
   const [filtro, setFiltro] = useEstadoSesion<FiltroReservas | null>("reservasDia:filtro", null);
   const [abiertosFuera, setAbiertosFuera] = useEstadoSesion<Record<string, boolean>>("reservasDia:abiertosFuera", {});
@@ -1097,6 +1107,19 @@ export default function ReservasEquipos({
                   </button>
                 )}
 
+                {lineasParaLeer(grupo.reservas).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setLineasALeer(lineasParaLeer(grupo.reservas))}
+                    disabled={grupoOcupado}
+                    title="Asignar las unidades leyendo sus tags RFID"
+                    className="mt-0.5 inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs border border-input bg-background hover:bg-muted disabled:opacity-50 cursor-pointer shrink-0 pointer-coarse:h-11"
+                  >
+                    <ScanLine className="w-3.5 h-3.5" />
+                    Leer equipos
+                  </button>
+                )}
+
                 {grupo.porSalir.length + grupo.faltaAsignar.length > 0 && (
                   <button
                     type="button"
@@ -1514,6 +1537,19 @@ export default function ReservasEquipos({
                   </div>
                 </button>
 
+                {lineasParaLeer(grupo.reservas).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setLineasALeer(lineasParaLeer(grupo.reservas))}
+                    disabled={guardandoGrupo === grupo.cotizacionId}
+                    title="Asignar las unidades leyendo sus tags RFID"
+                    className="mt-1 inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs border border-input bg-background hover:bg-muted disabled:opacity-50 cursor-pointer shrink-0 pointer-coarse:h-11"
+                  >
+                    <ScanLine className="w-3.5 h-3.5" />
+                    Leer equipos
+                  </button>
+                )}
+
                 {grupo.porConfirmar.length > 0 && (
                   <button
                     type="button"
@@ -1632,6 +1668,19 @@ export default function ReservasEquipos({
         onConfirm={asignar}
         novedadesPorUnidad={novedadesPorUnidad}
         errorNovedades={errorNovedades}
+      />
+
+      <LeerEquiposModal
+        isOpen={!!lineasALeer}
+        onClose={() => setLineasALeer(null)}
+        reservas={lineasALeer ?? []}
+        novedadesPorUnidad={novedadesPorUnidad}
+        onGuardar={(r, cambios) => patchReserva(r.id, cambios)}
+        onTerminar={async (guardadas) => {
+          await refrescar();
+          if (guardadas > 0)
+            toast({ title: "Equipos asignados", variant: "success", duration: 2500 });
+        }}
       />
     </div>
   );

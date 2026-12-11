@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { appagendaDb } from '@/../lib/firebase-admin-appagenda';
 import { getSistevotBucket } from '@/../lib/firebase-admin';
+import { normalizarRfid } from '@/lib/rfid';
 import { COL_UNIDADES, ErrorInventario } from '@/lib/inventario-grupos';
 import {
   CATEGORIAS_NOVEDAD,
@@ -118,7 +119,7 @@ export async function equipoPublico(params: { equipo?: string | null; rfid?: str
     const d = await appagendaDb.collection(COL_UNIDADES).doc(id).get();
     if (d.exists) doc = d;
   } else if (rfid && rfid.length <= 64) {
-    const variantes = Array.from(new Set([rfid, rfid.toLowerCase()]));
+    const variantes = Array.from(new Set([rfid, rfid.toLowerCase(), normalizarRfid(rfid)]));
     const snap = await appagendaDb.collection(COL_UNIDADES).where('rfid', 'in', variantes).limit(1).get();
     doc = snap.docs[0] ?? null;
   }

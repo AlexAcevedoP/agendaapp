@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Loader2,
   Wrench,
+  ScanLine,
 } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { MuestraColor } from "../../rutas/components/ColorCanasta";
@@ -23,6 +24,7 @@ import type { TipoActivo, UnidadEquipo, UnidadEstado } from "../types/unidades";
 import { TIPOS_ACTIVO, TIPO_ACTIVO_LABELS, UNIDAD_ESTADO_LABELS } from "../types/unidades";
 import { selectClass } from "./formStyles";
 import BajaUnidadModal from "./BajaUnidadModal";
+import EtiquetarEquiposModal from "./EtiquetarEquiposModal";
 
 const ESTADO_BADGE: Record<UnidadEstado, string> = {
   activo: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
@@ -66,6 +68,7 @@ export default function UnidadesEquipos({
   const [soloRevision, setSoloRevision] = useEstadoSesion("unidades:soloRevision", false);
 
   const [unidadABaja, setUnidadABaja] = useState<UnidadEquipo | null>(null);
+  const [etiquetando, setEtiquetando] = useState(false);
 
   React.useEffect(() => {
     if (!filtroComando) return;
@@ -144,14 +147,24 @@ export default function UnidadesEquipos({
         <p className="text-sm text-muted-foreground">
           Equipos para asambleas identificados individualmente (RFID). La baja es lógica: nada se borra.
         </p>
-        <button
-          type="button"
-          onClick={onNueva}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-sm bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shrink-0 pointer-coarse:min-h-11"
-        >
-          <Plus className="w-4 h-4" />
-          Nueva unidad
-        </button>
+        <div className="flex gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setEtiquetando(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-sm border border-input bg-background hover:bg-muted cursor-pointer pointer-coarse:min-h-11"
+          >
+            <ScanLine className="w-4 h-4" />
+            Etiquetar equipos
+          </button>
+          <button
+            type="button"
+            onClick={onNueva}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-sm bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shrink-0 pointer-coarse:min-h-11"
+          >
+            <Plus className="w-4 h-4" />
+            Nueva unidad
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-col md:flex-row gap-2">
@@ -357,6 +370,7 @@ export default function UnidadesEquipos({
         onConfirm={handleBaja}
         unidad={unidadABaja}
       />
+      <EtiquetarEquiposModal isOpen={etiquetando} onClose={() => setEtiquetando(false)} unidades={unidades} />
     </div>
   );
 }

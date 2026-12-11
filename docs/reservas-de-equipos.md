@@ -17,6 +17,7 @@ salió y todavía no ha vuelto.
    - [Paso 1 — Los ítems de la cotización piden el equipo](#paso-1--los-ítems-de-la-cotización-piden-el-equipo)
    - [Paso 2 — Se aprueba la cotización](#paso-2--se-aprueba-la-cotización)
    - [Paso 3 — Logística elige los equipos físicos](#paso-3--logística-elige-los-equipos-físicos)
+   - [Actualización 2026-11-30: equipos con RFID (etiquetar y leer)](#actualización-2026-11-30-equipos-con-rfid-etiquetar-y-leer)
    - [Paso 4 — El equipo sale de bodega](#paso-4--el-equipo-sale-de-bodega)
    - [Paso 5 — El equipo vuelve](#paso-5--el-equipo-vuelve)
 5. [Los cinco estados de una reserva](#los-cinco-estados-de-una-reserva)
@@ -342,6 +343,65 @@ le asignaron, sin preguntar.
 
 El indicador **"Sin equipos asignados"** en ámbar y la cifra **sin equipos
 asignados** de arriba son el recordatorio de lo que falta alistar.
+
+---
+
+### Actualización 2026-11-30: equipos con RFID (etiquetar y leer)
+
+Lina asigna los equipos físicos leyendo sus tags RFID UHF, en vez de buscarlos en
+una lista. Lo que pasa después —salida, rutas, conductor, devolución— no cambia.
+
+**Lectores.** Funcionan como teclado: escriben el código y dan Enter.
+
+- Lector USB-C en el PC.
+- El mismo lector USB-C en el celular.
+- La pistola Android UHF (potencia baja, lectura única).
+
+El campo de lectura no abre el teclado del celular.
+
+**Etiquetar equipos** (una vez por equipo). Inventario y Bodega → botón
+**Etiquetar equipos**:
+
+1. Se elige el tipo (y el grupo).
+2. La pantalla dice *"Pega el tag en <unidad>"*.
+3. Se lee el tag: se guarda solo y pasa a la siguiente unidad.
+
+- **Saltar** pasa a la siguiente sin guardar. También se puede buscar otra unidad.
+- Si el tag ya es de otra unidad, avisa y no guarda.
+- El código anterior queda en la colección `inventario_rfid_historial` (unidad,
+  anterior, nuevo, quién, cuándo).
+- Endpoint: `PATCH /api/inventario/unidades/:id/rfid`. Requiere sesión con el
+  módulo agenda-logistica.
+- Los RFID se guardan normalizados: sin espacios ni dos puntos, en MAYÚSCULAS.
+  Lo mismo al crear o editar una unidad.
+
+**Leer equipos** (en cada reserva). Reservas → tarjeta de la cotización → botón
+**Leer equipos**. Aparece si la cotización tiene líneas confirmadas, o líneas
+entregadas sin todos sus equipos (cuando la ruta se creó antes de asignar).
+
+- Cada tag cae en la línea de su tipo.
+- Mensajes posibles:
+  - **asignado**: el tag entró a la línea.
+  - **ya está en la lista**: ese tag ya estaba leído.
+  - **línea completa**: la línea ya tiene todas sus unidades.
+  - **no está libre esas fechas**: otro evento la tiene ese día.
+  - **la cotización no lleva ese tipo**: el tag es de un tipo que la cotización no pide.
+  - **tag no registrado**: el tag no existe en el inventario.
+- La tula muestra lo que trae según su ficha, y ahí se ajustan extensiones y
+  cables extra.
+- **Guardar asignación** guarda cada línea con el mismo PATCH y las mismas
+  validaciones de la asignación manual.
+- **Asignar equipos** por línea sigue existiendo.
+
+```
+Leer equipos · Cot. 4821 · sábado 15 de agosto
+  2 × Videobeam con cables      07 Epson X49 ✓, 12 Epson X49 ✓
+  1 × Canasta sonido completo   (sin leer)
+                                        [Guardar asignación]
+```
+
+**Tulas.** El tag va solo en la tula. Su contenido y los extras siguen siendo
+cantidades: no se inventarían cable por cable.
 
 ---
 
@@ -761,8 +821,13 @@ sigan así.
 
 ### ¿Puedo reservar un equipo específico por RFID desde la cotización?
 
-No, y es intencional. De los ítems sale el tipo y la cantidad; bodega elige las
-unidades. Ver [Quién hace qué](#quién-hace-qué).
+No desde la cotización, y es intencional. De los ítems sale el tipo y la cantidad;
+la cotización no reserva unidades concretas.
+
+Lo que sí se puede es asignar las unidades leyendo sus tags RFID en Agenda
+Logística → Reservas, con el botón **Leer equipos** de la tarjeta. Ver
+[Actualización 2026-11-30](#actualización-2026-11-30-equipos-con-rfid-etiquetar-y-leer)
+y [Quién hace qué](#quién-hace-qué).
 
 ---
 
@@ -770,8 +835,8 @@ unidades. Ver [Quién hace qué](#quién-hace-qué).
 
 Vale tenerlo claro para no esperarlo:
 
-- **No lee RFID.** Las unidades se asignan seleccionándolas de una lista, no
-  escaneando.
+- **La cotización no reserva unidades concretas.** Las unidades se asignan en
+  Reservas, leyendo sus tags RFID o eligiéndolas de una lista.
 - **No adivina servicios nuevos.** El mapeo ítem → equipo es una tabla explícita
   de diez servicios en `src/lib/equipos-por-item.ts`. Un servicio nuevo que
   requiera equipo hay que agregarlo ahí; las variantes de nombre de un servicio

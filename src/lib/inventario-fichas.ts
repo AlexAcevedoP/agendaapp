@@ -1,5 +1,6 @@
 import { Timestamp } from 'firebase-admin/firestore';
 import { appagendaDb } from '@/../lib/firebase-admin-appagenda';
+import { normalizarRfid } from '@/lib/rfid';
 import { COL_UNIDADES, ErrorInventario, resolverGrupoEnTx } from '@/lib/inventario-grupos';
 import {
   CAMPOS_FICHA_OBLIGATORIOS,
@@ -50,7 +51,7 @@ export function leerEntradaUnidad(crudo: unknown): EntradaUnidad {
     nombre: (texto(x.nombre, 'Nombre') ?? '').replace(/\s+/g, ' '),
     estado,
     grupo: texto(x.grupo, 'Grupo'),
-    rfid: texto(x.rfid, 'RFID', 64),
+    rfid: normalizarRfid(texto(x.rfid, 'RFID', 64)) || null,
     idExterno: texto(x.idExterno, 'ID externo'),
     requiereRevision,
     notaRevision: requiereRevision ? texto(x.notaRevision, 'Nota de revisión', 1000) : null,
@@ -93,6 +94,42 @@ async function rfidOcupadoEnTx(
   const snap = await tx.get(appagendaDb.collection(COL_UNIDADES).where('rfid', '==', rfid));
   const otra = snap.docs.find((d) => d.id !== excluirId);
   if (otra) throw new ErrorInventario(`El RFID "${rfid}" ya está asignado a "${otra.get('nombre')}".`, 409);
+}
+
+/** Registra el tag UHF de una unidad (alta inicial o reemplazo del código viejo) y deja rastro del cambio. */
+export async function asignarRfidUnidad(
+  id: string,
+  codigo: unknown,
+  email: string
+): Promise<{ rfidAnterior: string | null; rfid: string }> {
+  const rfid = normalizarRfid(typeof codigo === 'string' ? codigo : '');
+  if (!rfid) throw new ErrorInventario('El código del tag está vacío.');
+  if (!/^[0-9A-F]{8,64}$/.test(rfid)) throw new ErrorInventario('El código del tag no es válido (debe ser hexadecimal de 8 a 64 caracteres).');
+  const unidadRef = appagendaDb.collection(COL_UNIDADES).doc(id);
+  return appagendaDb.runTransaction(async (tx) => {
+    const [unidad, otras] = await Promise.all([
+      tx.get(unidadRef),
+      tx.get(appagendaDb.collection(COL_UNIDADES).where('rfid', '==', rfid)),
+    ]);
+    if (!unidad.exists) throw new ErrorInventario('La unidad ya no existe.', 404);
+    if (unidad.get('estado') === 'dado_de_baja') throw new ErrorInventario('La unidad está dada de baja.', 409);
+    const otra = otras.docs.find((d) => d.id !== id);
+    if (otra) throw new ErrorInventario(`Este tag ya es de "${otra.get('nombre')}".`, 409);
+    const rfidAnterior = (unidad.get('rfid') as string | null) ?? null;
+    if (rfidAnterior === rfid) return { rfidAnterior, rfid };
+    const ahora = Timestamp.now();
+    tx.update(unidadRef, { rfid, updatedAt: ahora, updatedBy: email });
+    // No se usa inventario_movimientos: es el historial de stock de equipos y su pantalla no espera este tipo.
+    tx.set(appagendaDb.collection('inventario_rfid_historial').doc(), {
+      unidadId: id,
+      unidadNombre: unidad.get('nombre') ?? '',
+      rfidAnterior,
+      rfidNuevo: rfid,
+      usuario: email,
+      fecha: ahora,
+    });
+    return { rfidAnterior, rfid };
+  });
 }
 
 export async function crearUnidadConFicha(

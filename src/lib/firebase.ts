@@ -1,7 +1,7 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getStorage, connectStorageEmulator } from "firebase/storage";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -83,6 +83,12 @@ try {
     const existing = getApps().find((a) => a.name === "appagenda");
     const appagendaApp = existing ?? initializeApp(appagendaFirebaseConfig as any, "appagenda");
     appagendaDbTemp = getFirestore(appagendaApp);
+    // Laboratorio local: apunta esta base al emulador (no se reconecta si ya estaba conectada por HMR).
+    const emulador = process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST;
+    if (emulador && !existing) {
+      const [host, puerto] = emulador.split(":");
+      connectFirestoreEmulator(appagendaDbTemp, host, Number(puerto));
+    }
     console.log('[Firebase Init] AppAgenda DB inicializado correctamente');
   } else {
     console.warn('[Firebase Init] No se encontró NEXT_PUBLIC_APPAGENDA_PROJECT_ID');

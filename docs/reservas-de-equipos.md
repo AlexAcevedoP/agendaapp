@@ -18,6 +18,7 @@ salió y todavía no ha vuelto.
    - [Paso 2 — Se aprueba la cotización](#paso-2--se-aprueba-la-cotización)
    - [Paso 3 — Logística elige los equipos físicos](#paso-3--logística-elige-los-equipos-físicos)
    - [Actualización 2026-11-30: equipos con RFID (etiquetar y leer)](#actualización-2026-11-30-equipos-con-rfid-etiquetar-y-leer)
+   - [Actualización 2026-12-17: pestaña Tags RFID (editar y quitar)](#actualización-2026-12-17-pestaña-tags-rfid-editar-y-quitar)
    - [Paso 4 — El equipo sale de bodega](#paso-4--el-equipo-sale-de-bodega)
    - [Paso 5 — El equipo vuelve](#paso-5--el-equipo-vuelve)
 5. [Los cinco estados de una reserva](#los-cinco-estados-de-una-reserva)
@@ -402,6 +403,31 @@ Leer equipos · Cot. 4821 · sábado 15 de agosto
 
 **Tulas.** El tag va solo en la tula. Su contenido y los extras siguen siendo
 cantidades: no se inventarían cable por cable.
+
+---
+
+### Actualización 2026-12-17: pestaña Tags RFID (editar y quitar)
+
+Inventario y Bodega → pestaña **Tags RFID**. Muestra las unidades vigentes (las
+dadas de baja no aparecen) con su tag y uno de tres estados:
+
+- **Tag UHF**: código de 24 hexadecimales, el de las etiquetas nuevas.
+- **Código antiguo**: cualquier otro código; Etiquetar equipos la toma como pendiente.
+- **Sin tag**.
+
+Por unidad:
+
+- **Asignar / Cambiar**: se lee el tag con el lector (no abre el teclado del
+  celular) o se escribe con **Escribir a mano**. Usa el mismo
+  `PATCH /api/inventario/unidades/:id/rfid` y sus validaciones.
+- **Quitar**: deja la unidad sin tag, con confirmación.
+  `DELETE /api/inventario/unidades/:id/rfid`. No se puede en unidades dadas de baja.
+- **Historial**: abajo se ven los últimos 50 cambios de todo el inventario, o los
+  de una unidad. `GET /api/inventario/rfid-historial?unidadId=`.
+
+Todos los cambios de tag quedan en `inventario_rfid_historial`, también los que se
+hacen desde **Editar unidad**. Una unidad nueva ya **no exige RFID**: se etiqueta
+después. Las rutas requieren sesión con el módulo agenda-logistica.
 
 ---
 

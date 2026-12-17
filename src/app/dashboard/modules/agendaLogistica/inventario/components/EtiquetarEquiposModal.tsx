@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { X, ScanLine, Check, SkipForward, Search } from "lucide-react";
 import { fetchPanel, jsonOError } from "@/lib/fetch-panel";
-import { normalizarRfid } from "@/lib/rfid";
+import { esTagUhf, normalizarRfid } from "@/lib/rfid";
 import type { TipoActivo, UnidadEquipo } from "../types/unidades";
 import { TIPOS_ACTIVO, TIPO_ACTIVO_LABELS } from "../types/unidades";
 import { inputClass, selectClass } from "./formStyles";
@@ -21,12 +21,11 @@ interface Evento {
   veces: number;
 }
 
-const TAG_NUEVO = /^[0-9A-F]{24}$/;
 const VENTANA_REPETIDA_MS = 4000;
 const MAX_EVENTOS = 8;
 
 const abreviar = (c: string) => (c.length > 12 ? `${c.slice(0, 8)}…${c.slice(-4)}` : c);
-const esNuevo = (rfid?: string | null) => TAG_NUEVO.test(normalizarRfid(rfid));
+const esNuevo = esTagUhf;
 
 const NIVEL_CLASE: Record<Evento["nivel"], string> = {
   ok: "bg-green-50 text-green-700 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-900/40",

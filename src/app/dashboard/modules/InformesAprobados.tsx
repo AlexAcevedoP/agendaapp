@@ -8,7 +8,7 @@ import type { InformeAprobado } from "@/lib/informes-aprobados/tipos";
 import DetalleInforme from "./informesAprobados/components/DetalleInforme";
 import FiltrosInformes from "./informesAprobados/components/FiltrosInformes";
 import ListaInformes from "./informesAprobados/components/ListaInformes";
-import Paginacion from "./informesAprobados/components/Paginacion";
+import Paginacion from "@/components/Paginacion";
 import { useInformesAprobados } from "./informesAprobados/hooks/useInformesAprobados";
 
 function cuantos(n: number): string {

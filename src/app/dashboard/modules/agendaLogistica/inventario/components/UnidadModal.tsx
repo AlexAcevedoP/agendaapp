@@ -268,7 +268,6 @@ export default function UnidadModal({ isOpen, onClose, onSave, unidad, gruposExi
   const exigir = !isEdit;
   const basicosFaltantes = [
     !grupo.trim() && "Grupo",
-    !rfid.trim() && "RFID",
     ...CAMPOS_FICHA_OBLIGATORIOS.filter((k) => !campos[k]?.trim()).map(etiquetaCampo),
   ].filter(Boolean) as string[];
 
@@ -483,7 +482,7 @@ export default function UnidadModal({ isOpen, onClose, onSave, unidad, gruposExi
                   )}
                 </div>
                 <div>
-                  <label className={labelClass}>RFID{marca(true)}</label>
+                  <label className={labelClass}>RFID</label>
                   <input
                     className={inputClass}
                     value={rfid}

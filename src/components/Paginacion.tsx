@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { TAMANOS_PAGINA } from "@/lib/informes-aprobados/tipos";
-import { botonSecundarioCompacto } from "../../agendaLogistica/rutas/components/ui";
+import { botonSecundarioCompacto } from "@/app/dashboard/modules/agendaLogistica/rutas/components/ui";
 
 interface PaginacionProps {
   pagina: number;
@@ -56,7 +56,7 @@ export default function Paginacion({ pagina, total, tamano, loading, onPagina, o
           <ChevronLeft className="h-4 w-4" />
           <span className="max-sm:sr-only">Anterior</span>
         </button>
-        <span className="inline-flex items-center gap-1.5 text-foreground">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-foreground">
           Página
           <input
             type="number"

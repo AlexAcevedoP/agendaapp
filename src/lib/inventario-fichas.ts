@@ -80,9 +80,30 @@ function validarAlta(entrada: EntradaUnidad, campos: Record<string, string>) {
   const faltan: string[] = [];
   if (!entrada.nombre) faltan.push('Nombre');
   if (!entrada.grupo) faltan.push('Grupo');
-  if (!entrada.rfid) faltan.push('RFID');
   for (const key of CAMPOS_FICHA_OBLIGATORIOS) if (!campos[key]) faltan.push(etiquetaCampo(key));
   if (faltan.length) throw new ErrorInventario(`Faltan datos obligatorios: ${faltan.join(', ')}.`);
+}
+
+const COL_RFID_HISTORIAL = 'inventario_rfid_historial';
+
+// No se usa inventario_movimientos: es el historial de stock de equipos y su pantalla no espera este tipo.
+function registrarCambioRfid(
+  tx: FirebaseFirestore.Transaction,
+  unidadId: string,
+  unidadNombre: unknown,
+  rfidAnterior: string | null,
+  rfidNuevo: string | null,
+  email: string,
+  fecha: Timestamp
+) {
+  tx.set(appagendaDb.collection(COL_RFID_HISTORIAL).doc(), {
+    unidadId,
+    unidadNombre: unidadNombre ?? '',
+    rfidAnterior,
+    rfidNuevo,
+    usuario: email,
+    fecha,
+  });
 }
 
 async function rfidOcupadoEnTx(
@@ -119,17 +140,56 @@ export async function asignarRfidUnidad(
     if (rfidAnterior === rfid) return { rfidAnterior, rfid };
     const ahora = Timestamp.now();
     tx.update(unidadRef, { rfid, updatedAt: ahora, updatedBy: email });
-    // No se usa inventario_movimientos: es el historial de stock de equipos y su pantalla no espera este tipo.
-    tx.set(appagendaDb.collection('inventario_rfid_historial').doc(), {
-      unidadId: id,
-      unidadNombre: unidad.get('nombre') ?? '',
-      rfidAnterior,
-      rfidNuevo: rfid,
-      usuario: email,
-      fecha: ahora,
-    });
+    registrarCambioRfid(tx, id, unidad.get('nombre'), rfidAnterior, rfid, email, ahora);
     return { rfidAnterior, rfid };
   });
+}
+
+/** Quita el tag de una unidad (queda sin RFID) y deja rastro del cambio. */
+export async function quitarRfidUnidad(id: string, email: string): Promise<{ rfidAnterior: string | null }> {
+  const unidadRef = appagendaDb.collection(COL_UNIDADES).doc(id);
+  return appagendaDb.runTransaction(async (tx) => {
+    const unidad = await tx.get(unidadRef);
+    if (!unidad.exists) throw new ErrorInventario('La unidad ya no existe.', 404);
+    if (unidad.get('estado') === 'dado_de_baja') throw new ErrorInventario('La unidad está dada de baja.', 409);
+    const rfidAnterior = (unidad.get('rfid') as string | null) ?? null;
+    if (!rfidAnterior) return { rfidAnterior };
+    const ahora = Timestamp.now();
+    tx.update(unidadRef, { rfid: null, updatedAt: ahora, updatedBy: email });
+    registrarCambioRfid(tx, id, unidad.get('nombre'), rfidAnterior, null, email, ahora);
+    return { rfidAnterior };
+  });
+}
+
+export interface CambioRfid {
+  id: string;
+  unidadId: string;
+  unidadNombre: string;
+  rfidAnterior: string | null;
+  rfidNuevo: string | null;
+  usuario: string;
+  fecha: string | null;
+}
+
+/** Últimos cambios de tags, de todo el inventario o de una unidad. */
+export async function listarHistorialRfid(unidadId: string | null, limite = 50): Promise<CambioRfid[]> {
+  const col = appagendaDb.collection(COL_RFID_HISTORIAL);
+  // Por unidad se ordena en memoria: where + orderBy pediría un índice compuesto y son pocos registros.
+  const snap = unidadId
+    ? await col.where('unidadId', '==', unidadId).get()
+    : await col.orderBy('fecha', 'desc').limit(limite).get();
+  return snap.docs
+    .map((d) => ({
+      id: d.id,
+      unidadId: String(d.get('unidadId') ?? ''),
+      unidadNombre: String(d.get('unidadNombre') ?? ''),
+      rfidAnterior: d.get('rfidAnterior') ?? null,
+      rfidNuevo: d.get('rfidNuevo') ?? null,
+      usuario: String(d.get('usuario') ?? ''),
+      fecha: aIso(d.get('fecha')),
+    }))
+    .sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''))
+    .slice(0, limite);
 }
 
 export async function crearUnidadConFicha(
@@ -206,6 +266,10 @@ export async function actualizarUnidadConFicha(
       notaRevision: entrada.notaRevision,
       updatedAt: ahora,
     });
+    const rfidAnterior = (unidad.get('rfid') as string | null) ?? null;
+    if (rfidAnterior !== entrada.rfid) {
+      registrarCambioRfid(tx, id, entrada.nombre, rfidAnterior, entrada.rfid, email, ahora);
+    }
     tx.set(fichaRef, {
       unidadId: id,
       tipoActivo: entrada.tipoActivo,

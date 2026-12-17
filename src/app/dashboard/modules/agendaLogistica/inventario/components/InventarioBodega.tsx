@@ -12,6 +12,7 @@ import {
   Boxes,
   Layers,
   Wrench,
+  Tag,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
@@ -27,11 +28,12 @@ import DisponibilidadUnidades from "./DisponibilidadUnidades";
 import CatalogoUnidades from "./CatalogoUnidades";
 import GruposInventario from "./GruposInventario";
 import NovedadesInventario from "./NovedadesInventario";
+import TagsInventario from "./TagsInventario";
 import UnidadModal from "./UnidadModal";
 import UnidadDetalleModal from "./UnidadDetalleModal";
 import GestionarNovedadModal from "./GestionarNovedadModal";
 
-const PESTANAS = ["unidades", "grupos", "novedades", "catalogo", "disponibilidad"];
+const PESTANAS = ["unidades", "tags", "grupos", "novedades", "catalogo", "disponibilidad"];
 
 export default function InventarioBodega() {
   const { toast } = useToast();
@@ -161,6 +163,10 @@ export default function InventarioBodega() {
             <Barcode className="w-4 h-4" />
             Equipos por unidad
           </TabsTrigger>
+          <TabsTrigger value="tags" className="gap-1.5">
+            <Tag className="w-4 h-4" />
+            Tags RFID
+          </TabsTrigger>
           <TabsTrigger value="grupos" className="gap-1.5">
             <Layers className="w-4 h-4" />
             Grupos
@@ -196,6 +202,10 @@ export default function InventarioBodega() {
             onEditar={(u) => setFormulario({ unidad: u })}
             onAbrirDetalle={(u) => setDetalleId(u.id)}
           />
+        </TabsContent>
+
+        <TabsContent value="tags" className="mt-4">
+          <TagsInventario unidades={unidades} loading={loading} />
         </TabsContent>
 
         <TabsContent value="grupos" className="mt-4">

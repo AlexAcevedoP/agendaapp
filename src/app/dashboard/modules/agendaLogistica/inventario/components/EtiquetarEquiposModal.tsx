@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { X, ScanLine, Check, SkipForward, Search } from "lucide-react";
 import { fetchPanel, jsonOError } from "@/lib/fetch-panel";
 import { esTagUhf, normalizarRfid } from "@/lib/rfid";
+import { pitar } from "@/lib/sonido";
 import type { TipoActivo, UnidadEquipo } from "../types/unidades";
 import { TIPOS_ACTIVO, TIPO_ACTIVO_LABELS } from "../types/unidades";
 import { inputClass, selectClass } from "./formStyles";
@@ -116,6 +117,7 @@ export default function EtiquetarEquiposModal({ isOpen, onClose, unidades }: Eti
   };
 
   const registrar = (nivel: Evento["nivel"], texto: string, codigo: string) => {
+    pitar(nivel);
     const id = ++est.current.eventoSeq;
     est.current.ultimo = { codigo, t: Date.now(), eventoId: id };
     setEventos((prev) => [{ id, nivel, texto, veces: 1 }, ...prev].slice(0, MAX_EVENTOS));

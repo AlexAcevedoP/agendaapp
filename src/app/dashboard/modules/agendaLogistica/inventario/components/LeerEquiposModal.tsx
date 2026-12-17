@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { X, ScanLine, Loader2, AlertTriangle, Truck, Wrench, Minus, Plus } from "lucide-react";
 import { fetchPanel } from "@/lib/fetch-panel";
 import { normalizarRfid } from "@/lib/rfid";
+import { pitar } from "@/lib/sonido";
 import {
   ADICIONALES_TULA,
   ADICIONAL_TULA_NOMBRES,
@@ -191,8 +192,10 @@ export default function LeerEquiposModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clavesTula]);
 
-  const anotar = (tipo: Evento["tipo"], texto: string) =>
+  const anotar = (tipo: Evento["tipo"], texto: string) => {
+    pitar(tipo);
     setEventos((prev) => [{ id: Date.now() + Math.random(), tipo, texto, veces: 1 }, ...prev].slice(0, 6));
+  };
 
   const procesar = (crudo: string) => {
     const codigo = normalizarRfid(crudo);

@@ -429,6 +429,13 @@ Todos los cambios de tag quedan en `inventario_rfid_historial`, también los que
 hacen desde **Editar unidad**. Una unidad nueva ya **no exige RFID**: se etiqueta
 después. Las rutas requieren sesión con el módulo agenda-logistica.
 
+**Confirmación sonora** (2026-12-17). En **Leer equipos** y **Etiquetar equipos**
+cada lectura suena según el resultado: un beep agudo si quedó bien, dos beeps
+medios si es un aviso y un tono grave si hubo error (en Android además vibra).
+Releer el mismo tag seguido no vuelve a sonar. Lo hace `src/lib/sonido.ts` con
+Web Audio; si el navegador no tiene audio, la lectura sigue igual sin sonido.
+Con un iPhone en silencio no suena.
+
 ---
 
 ### Paso 4 — El equipo sale de bodega
